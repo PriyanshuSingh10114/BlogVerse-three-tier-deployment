@@ -4,12 +4,12 @@ kind: ClusterConfig
 metadata:
   name: blogverse-prod-cluster
   region: ap-south-1
-  version: "1.30"
+  version: "1.35"
 
 # Highly Available VPC configuration across 3 Availability Zones
 vpc:
   clusterEndpoints:
-    publicAccess: true
+    publicAccess: false
     privateAccess: true
   nat:
     gateway: HighlyAvailable # 1 NAT per AZ for fault tolerance
@@ -22,13 +22,8 @@ managedNodeGroups:
     desiredCapacity: 2
     volumeSize: 50
     privateNetworking: true
-    iam:
-      withAddonPolicies:
-        autoScaler: true
-        cloudWatch: true
-        albIngress: true
-        ebs: true
-
+    volumeEncrypted: true
+    disableIMDSv1: true
 cloudWatch:
   clusterLogging:
     enableTypes: ["api", "audit", "authenticator", "controllerManager", "scheduler"]
