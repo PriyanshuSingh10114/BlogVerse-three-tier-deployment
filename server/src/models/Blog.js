@@ -42,6 +42,8 @@ const blogSchema = new mongoose.Schema(
       default: "draft",
       index: true
     },
+    byline: String,
+    publishedAt: Date,
     viewsCount: {
       type: Number,
       default: 0
