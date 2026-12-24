@@ -6,9 +6,9 @@ const router = express.Router();
 const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 router.post("/subscribe", async (req, res) => {
-  const { email } = req.body;
+  const email = req.body?.email;
 
-  if (!email || !emailRegex.test(email.trim())) {
+  if (typeof email !== "string" || !emailRegex.test(email.trim())) {
     return res.status(400).json({
       success: false,
       message: "A valid email address is required",
