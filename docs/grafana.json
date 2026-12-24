@@ -1,0 +1,216 @@
+{
+  "title": "BlogVerse operations",
+  "uid": "blogverse-operations",
+  "schemaVersion": 39,
+  "refresh": "30s",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "title": "Requests per second",
+      "id": 1,
+      "type": "timeseries",
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(http_seconds_count[5m]))"
+        }
+      ]
+    },
+    {
+      "title": "5xx share",
+      "id": 2,
+      "type": "timeseries",
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(http_seconds_count{status=~\"5..\"}[5m])) / clamp_min(sum(rate(http_seconds_count[5m])),0.01)"
+        }
+      ]
+    },
+    {
+      "title": "P95 seconds",
+      "id": 3,
+      "type": "timeseries",
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 0,
+        "y": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95,sum by(le)(rate(http_seconds_bucket[5m])))"
+        }
+      ]
+    },
+    {
+      "title": "MongoDB readiness",
+      "id": 4,
+      "type": "timeseries",
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 12,
+        "y": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "min(mongodb_ready)"
+        }
+      ]
+    },
+    {
+      "title": "Process resident bytes",
+      "id": 5,
+      "type": "timeseries",
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 0,
+        "y": 14
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "process_resident_memory_bytes"
+        }
+      ]
+    },
+    {
+      "title": "Process CPU cores",
+      "id": 6,
+      "type": "timeseries",
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 12,
+        "y": 14
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(process_cpu_seconds_total[5m])"
+        }
+      ]
+    },
+    {
+      "title": "Restarts",
+      "id": 7,
+      "type": "timeseries",
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 0,
+        "y": 21
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by(pod)(increase(kube_pod_container_status_restarts_total{namespace=\"three-tier\"}[15m]))"
+        }
+      ]
+    },
+    {
+      "title": "Unavailable replicas",
+      "id": 8,
+      "type": "timeseries",
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 12,
+        "y": 21
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "kube_deployment_status_replicas_unavailable{namespace=\"three-tier\"}"
+        }
+      ]
+    },
+    {
+      "title": "Storage used fraction",
+      "id": 9,
+      "type": "timeseries",
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 0,
+        "y": 28
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1-kubelet_volume_stats_available_bytes{namespace=\"three-tier\"}/kubelet_volume_stats_capacity_bytes{namespace=\"three-tier\"}"
+        }
+      ]
+    },
+    {
+      "title": "Deployment progress failures",
+      "id": 10,
+      "type": "timeseries",
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 12,
+        "y": 28
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "kube_deployment_status_condition{namespace=\"three-tier\",condition=\"Progressing\",status=\"false\"}"
+        }
+      ]
+    },
+    {
+      "title": "Memory limit fraction",
+      "id": 11,
+      "type": "timeseries",
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 0,
+        "y": 35
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by(pod)(container_memory_working_set_bytes{namespace=\"three-tier\",container!=\"\"}) / sum by(pod)(kube_pod_container_resource_limits{namespace=\"three-tier\",resource=\"memory\"})"
+        }
+      ]
+    },
+    {
+      "title": "CPU limit fraction",
+      "id": 12,
+      "type": "timeseries",
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 12,
+        "y": 35
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by(pod)(rate(container_cpu_usage_seconds_total{namespace=\"three-tier\",container!=\"\"}[5m])) / sum by(pod)(kube_pod_container_resource_limits{namespace=\"three-tier\",resource=\"cpu\"})"
+        }
+      ]
+    }
+  ]
+}
