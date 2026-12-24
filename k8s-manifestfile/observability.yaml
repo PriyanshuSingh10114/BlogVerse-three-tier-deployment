@@ -12,10 +12,12 @@ metadata:
   labels:
     release: prometheus
 spec:
+  namespaceSelector:
+    matchNames: [three-tier]
   selector:
     matchLabels:
       app: server
   endpoints:
     - port: http
-      path: "/api/health"
+      path: "/metrics"
       interval: 15s
