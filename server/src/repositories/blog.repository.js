@@ -1,81 +1,48 @@
-import Blog from "../models/Blog.js";
-
-class BlogRepository {
-  async findAll({ page = 1, limit = 10, search = "", status = "published" }) {
-    const skip = (page - 1) * limit;
-
-    const query = {
-      status,
-      isDeleted: { $ne: true },
-    };
-
-    if (search) {
-      query.$text = { $search: search };
-    }
-
-    const [data, total] = await Promise.all([
-      Blog.find(query)
-        .sort(search ? { score: { $meta: "textScore" } } : { createdAt: -1 })
-        .skip(skip)
-        .limit(Number(limit))
-        .populate("author", "name email"),
-      Blog.countDocuments(query),
-    ]);
-
-    return { data, total, page: Number(page), totalPages: Math.ceil(total / limit) };
-  }
-
-  async findById(id) {
-    return await Blog.findOne({ _id: id, isDeleted: { $ne: true } });
-  }
-
-  async findBySlug(slug) {
-    const blog = await Blog.aggregate([
-      { $match: { slug, status: "published", isDeleted: false } },
-      {
-        $lookup: {
-          from: "users",
-          localField: "author",
-          foreignField: "_id",
-          as: "authorDetails",
-        },
-      },
-      { $unwind: "$authorDetails" },
-      {
-        $project: {
-          "authorDetails.password": 0,
-          "authorDetails.refreshToken": 0,
-          isDeleted: 0,
-          deletedAt: 0,
-        },
-      },
-    ]);
-
-    return blog[0] || null;
-  }
-
-  async create(data) {
-    return await Blog.create(data);
-  }
-
-  async update(id, data) {
-    return await Blog.findByIdAndUpdate(id, data, { new: true, runValidators: true });
-  }
-
-  async softDelete(id) {
-    return await Blog.findByIdAndUpdate(
-      id,
-      {
-        isDeleted: true,
-        deletedAt: new Date(),
-      },
-      { new: true }
-    );
-  }
-
-  async incrementView(id) {
-    return await Blog.findByIdAndUpdate(id, { $inc: { viewsCount: 1 } });
-  }
+import Blog from '../models/Blog.js';
+import Interaction from '../models/Interaction.js';
+export const visible = { status: 'published', isDeleted: false };
+export const fields =
+  'title excerpt image tags slug author byline publishedAt createdAt viewsCount status';
+export async function present(row) {
+  return (await summarize([row]))[0];
 }
-
-export default new BlogRepository();
+async function summarize(rows) {
+  const groups = await Interaction.aggregate([
+    { $match: { blog: { $in: rows.map((b) => b._id) } } },
+    { $group: { _id: { blog: '$blog', type: '$type' }, total: { $sum: 1 } } },
+  ]).option({ maxTimeMS: 2000 });
+  const counts = new Map(groups.map((g) => [g._id.blog + ':' + g._id.type, g.total]));
+  return rows.map((row) => ({
+    ...row,
+    author: row.byline || row.author?.name || 'BlogVerse',
+    publishedAt: row.publishedAt || row.createdAt,
+    likesCount: counts.get(row._id + ':like') || 0,
+    bookmarksCount: counts.get(row._id + ':bookmark') || 0,
+  }));
+}
+export const read = (query) =>
+  Blog.findOne(query)
+    .select(fields + ' content')
+    .populate('author', 'name')
+    .lean()
+    .maxTimeMS(2000);
+export async function list({ tag, search, page, limit }) {
+  const query = {
+    ...visible,
+    ...(tag && { tags: tag }),
+    ...(search && { $text: { $search: search } }),
+  };
+  const rows = await Blog.find(query)
+    .sort({ publishedAt: -1, _id: -1 })
+    .skip((page - 1) * limit)
+    .limit(limit + 1)
+    .select(fields)
+    .populate('author', 'name')
+    .lean()
+    .maxTimeMS(2500);
+  return {
+    data: await summarize(rows.slice(0, limit)),
+    page,
+    hasMore: rows.length > limit,
+  };
+}
