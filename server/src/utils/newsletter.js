@@ -1,78 +1,78 @@
-import express from "express";
-import nodemailer from "nodemailer";
-
-const router = express.Router();
-
-const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-router.post("/subscribe", async (req, res) => {
-  const { email } = req.body;
-
-  if (!email || !emailRegex.test(email.trim())) {
-    return res.status(400).json({
-      success: false,
-      message: "A valid email address is required",
+import { Router } from 'express';
+import mongoose from 'mongoose';
+import { z } from 'zod';
+import { randomBytes } from 'node:crypto';
+import nodemailer from 'nodemailer';
+import { env } from '../config/env.js';
+import { digest } from './jwt.js';
+import { fail } from '../middlewares/error.middleware.js';
+const Subscription = mongoose.model(
+  'Subscription',
+  new mongoose.Schema({
+    email: { type: String, unique: true },
+    code: String,
+    active: Boolean,
+    expires: { type: Date, expires: 0 },
+  })
+);
+export const mail = env.EMAIL_USER
+  ? nodemailer.createTransport({
+      service: 'gmail',
+      auth: { user: env.EMAIL_USER, pass: env.EMAIL_PASS },
+      connectionTimeout: 5000,
+      socketTimeout: 10000,
+    })
+  : null;
+const router = Router();
+router.post('/subscribe', async (req, res) => {
+  const { email } = z
+    .strictObject({ email: z.string().trim().toLowerCase().pipe(z.email().max(254)) })
+    .parse(req.body);
+  const transport = req.app.locals.mail ?? mail;
+  if (!transport) fail(503);
+  const token = randomBytes(32).toString('hex'),
+    code = digest(token);
+  try {
+    await Subscription.create({
+      email,
+      code,
+      active: false,
+      expires: new Date(Date.now() + 86400000),
     });
+  } catch (error) {
+    if (error.code === 11000) return res.status(202).json({ success: true });
+    throw error;
   }
-
-  // Attempt to send email if configured, without crashing if credentials are not provided
-  if (process.env.EMAIL_USER && process.env.EMAIL_PASS) {
-    try {
-      const transporter = nodemailer.createTransport({
-        service: "gmail",
-        auth: {
-          user: process.env.EMAIL_USER,
-          pass: process.env.EMAIL_PASS,
-        },
-      });
-
-      const mailOptions = {
-        from: `"BlogVerse" <${process.env.EMAIL_USER}>`,
-        to: email.trim(),
-        replyTo: process.env.EMAIL_USER,
-        subject: "Welcome to BlogVerse 📚",
-        html: `
-          <div style="font-family: Arial, sans-serif; max-width:600px; margin:auto; padding:20px;">
-            <h2 style="color:#1e293b;">Welcome to BlogVerse 📚</h2>
-            <p>Hi there,</p>
-            <p>
-              Thanks for subscribing to <strong>BlogVerse</strong>!
-              You’re now part of a growing community that values insightful stories,
-              thoughtful perspectives, and the latest trends.
-            </p>
-            <p><strong>What you can expect:</strong></p>
-            <ul>
-              <li>Curated articles from our editors</li>
-              <li>Weekly highlights & trending topics</li>
-              <li>Thought-provoking reads</li>
-            </ul>
-            <p style="margin-top:20px;">
-              Stay curious,<br/>
-              <strong>— The BlogVerse Team</strong>
-            </p>
-            <hr/>
-            <p style="font-size:12px; color:#6b7280;">
-              You received this email because you subscribed on BlogVerse.
-            </p>
-          </div>
-        `,
-      };
-
-      await transporter.sendMail(mailOptions);
-    } catch (error) {
-      console.error("Newsletter email dispatch error:", error.message);
-      // Return error only if email dispatch was explicitly expected and failed
-      return res.status(500).json({
-        success: false,
-        message: "Unable to complete subscription at the moment. Please try again later.",
-      });
-    }
+  const url = env.CLIENT_URL + '/newsletter#';
+  try {
+    const receipt = await transport.sendMail({
+      from: env.EMAIL_USER,
+      to: email,
+      subject: 'BlogVerse subscription',
+      text: 'Confirm ' + url + 'confirm/' + token + '\nUnsubscribe ' + url + 'unsubscribe/' + token,
+    });
+    if (!receipt.accepted?.length) fail(503);
+  } catch {
+    await Subscription.deleteOne({ email, code, active: false });
+    fail(503);
   }
-
-  return res.status(200).json({
-    success: true,
-    message: "Subscription successful. Welcome to BlogVerse!",
-  });
+  res.status(202).json({ success: true });
 });
-
+for (const action of ['confirm', 'unsubscribe'])
+  router.post('/' + action, async (req, res) => {
+    const code = digest(
+      z
+        .string()
+        .regex(/^[a-f0-9]{64}$/)
+        .parse(req.body?.token)
+    );
+    if (action === 'confirm') {
+      const result = await Subscription.updateOne(
+        { code, expires: { $gt: new Date() } },
+        { $set: { active: true }, $unset: { expires: 1 } }
+      );
+      if (!result.matchedCount) fail(404);
+    } else await Subscription.deleteOne({ code });
+    res.json({ success: true });
+  });
 export default router;

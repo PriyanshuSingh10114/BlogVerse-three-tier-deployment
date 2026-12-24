@@ -74,9 +74,8 @@ blogSchema.index({ author: 1, status: 1, createdAt: -1 });
 blogSchema.index({ title: "text", excerpt: "text", tags: "text" });
 
 // Exclude soft-deleted documents by default
-blogSchema.pre(/^find/, function(next) {
-  this.find({ isDeleted: { $ne: true } });
-  next();
+blogSchema.pre(/^find/, function () {
+  this.where({ isDeleted: { $ne: true } });
 });
 
 export default mongoose.model("Blog", blogSchema);
