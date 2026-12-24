@@ -1,34 +1,16 @@
-# Stage 1: Install dependencies and prune
-FROM node:20-alpine AS builder
-
+FROM node:24.24.0-alpine AS deps
 WORKDIR /app
-
 COPY package*.json ./
-RUN npm ci
+RUN npm ci --omit=dev --ignore-scripts
 
-COPY . .
-
-# Prune devDependencies to keep production layer small
-RUN npm prune --production
-
-# Stage 2: Minimal Production Image
-FROM node:20-alpine
-
+FROM node:24.24.0-alpine
 WORKDIR /app
-
+RUN apk upgrade --no-cache && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 ENV NODE_ENV=production
-
-# Copy pruned dependencies and application files with node ownership
-COPY --from=builder --chown=node:node /app/node_modules ./node_modules
-COPY --from=builder --chown=node:node /app/src ./src
-COPY --from=builder --chown=node:node /app/server.js ./
-COPY --from=builder --chown=node:node /app/package.json ./
-
-USER node
-
+COPY --from=deps /app/node_modules node_modules
+COPY package.json server.js ./
+COPY src src
+USER 1000:1000
 EXPOSE 5000
-
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD wget --quiet --tries=1 --spider http://127.0.0.1:5000/api/health || exit 1
-
-CMD ["node", "server.js"]
+HEALTHCHECK CMD ["wget","-q","-O","/dev/null","http://127.0.0.1:5000/ready"]
+CMD ["node","server.js"]
