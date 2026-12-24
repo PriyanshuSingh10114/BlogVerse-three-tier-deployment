@@ -12,9 +12,9 @@ spec:
   strategy:
     type: RollingUpdate
     rollingUpdate:
+      maxUnavailable: 0
       maxSurge: 1
-      maxUnavailable: 25%
-  selector:
+  selector: &a1
     matchLabels:
       role: client
   template:
@@ -28,13 +28,15 @@ spec:
         runAsUser: 101
         runAsGroup: 101
         fsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: client
-          image: public.ecr.aws/r7m1r0t0/blogverse-client-app:latest
+          image: public.ecr.aws/r7m1r0t0/blogverse-client-app:RENDER_COMMIT_SHA
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop:
                 - ALL
@@ -44,21 +46,42 @@ spec:
           resources:
             requests:
               cpu: 100m
-              memory: 128Mi
+              memory: 64Mi
             limits:
-              cpu: 500m
-              memory: 256Mi
+              cpu: "1"
+              memory: 192Mi
           readinessProbe:
             httpGet:
-              path: /
               port: 8080
-            initialDelaySeconds: 5
-            periodSeconds: 10
+              path: /healthz
+            periodSeconds: 5
             timeoutSeconds: 3
+            failureThreshold: 3
           livenessProbe:
             httpGet:
-              path: /
               port: 8080
-            initialDelaySeconds: 15
-            periodSeconds: 20
-            timeoutSeconds: 5
+              path: /healthz
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 6
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          startupProbe:
+            httpGet:
+              port: 8080
+              path: /healthz
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 36
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 40
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 128Mi
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector: *a1
