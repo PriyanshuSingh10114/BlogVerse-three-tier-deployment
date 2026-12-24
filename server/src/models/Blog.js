@@ -67,6 +67,8 @@ const blogSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+blogSchema.index({ status: 1, isDeleted: 1, publishedAt: -1, _id: -1 });
+
 // Compound index for querying published blogs by author efficiently
 blogSchema.index({ author: 1, status: 1, createdAt: -1 });
 
