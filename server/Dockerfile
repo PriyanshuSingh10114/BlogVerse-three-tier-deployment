@@ -1,9 +1,9 @@
-FROM node:24.24.0-alpine AS deps
+FROM node:26.15.1-alpine AS deps
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev --ignore-scripts
 
-FROM node:24.24.0-alpine
+FROM node:26.15.1-alpine
 WORKDIR /app
 RUN apk upgrade --no-cache && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 ENV NODE_ENV=production
