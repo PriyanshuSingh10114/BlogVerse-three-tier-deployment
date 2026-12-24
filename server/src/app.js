@@ -1,103 +1,80 @@
-import express from "express";
-import cors from "cors";
-import helmet from "helmet";
-import rateLimit from "express-rate-limit";
-import mongoSanitize from "express-mongo-sanitize";
-import cookieParser from "cookie-parser";
-import mongoose from "mongoose";
-
-import blogRoutes from "./routes/blog.routes.js";
-import authRoutes from "./routes/auth.routes.js";
-import errorHandler from "./middlewares/error.middleware.js";
-import newsletterRoutes from "./utils/newsletter.js";
-import rssRoutes from "./routes/rss.routes.js";
-import morganMiddleware from "./middlewares/morgan.middleware.js";
-
+import { env } from './config/env.js';
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import { rateLimit } from 'express-rate-limit';
+import cookieParser from 'cookie-parser';
+import mongoose from 'mongoose';
+import { randomUUID } from 'node:crypto';
+import { Registry, collectDefaultMetrics, Histogram, Gauge } from '@prometheus-io/client';
+import blogs from './routes/blog.routes.js';
+import auth from './routes/auth.routes.js';
+import newsletter from './utils/newsletter.js';
+import rss from './routes/rss.routes.js';
+import errorHandler from './middlewares/error.middleware.js';
 const app = express();
-
-// Security Middleware
+const registry = new Registry();
+collectDefaultMetrics({ register: registry });
+const duration = new Histogram({
+  name: 'http_seconds',
+  help: 'Request duration',
+  labelNames: ['status'],
+  registers: [registry],
+});
+const ready = () => !app.locals.draining && mongoose.connection.readyState === 1;
+new Gauge({
+  name: 'mongodb_ready',
+  help: 'Connected',
+  registers: [registry],
+  collect() {
+    this.set(Number(ready()));
+  },
+});
+app.set('trust proxy', env.NODE_ENV === 'production' ? 1 : false);
 app.use(helmet());
-app.use(mongoSanitize());
-
-// Rate Limiting
-const limiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 200, // Limit each IP to 200 requests per 15 minutes
-  standardHeaders: true,
-  legacyHeaders: false,
-});
-app.use("/api", limiter);
-
-// CORS Configuration
-const allowedOrigins = [
-  process.env.CLIENT_URL,
-  "http://localhost:5173",
-  "http://localhost:8080",
-  "http://localhost:3000",
-].filter(Boolean);
-
-app.use(
-  cors({
-    origin: function (origin, callback) {
-      if (!origin || allowedOrigins.includes(origin)) {
-        callback(null, true);
-      } else {
-        callback(new Error("Not allowed by CORS"));
-      }
-    },
-    credentials: true,
-  })
+app.get('/metrics', async (_, res) =>
+  res.type(registry.contentType).send(await registry.metrics())
 );
-
-// Parsers
-app.use(express.json({ limit: "50kb" }));
-app.use(express.urlencoded({ extended: true, limit: "50kb" }));
-app.use(cookieParser());
-
-// Logging
-app.use(morganMiddleware);
-
-// Health check endpoints for Kubernetes and CloudWatch / ALB
-const healthHandler = (_req, res) => {
-  const dbState = mongoose.connection.readyState;
-  const isHealthy = dbState === 1 || dbState === 2; // connected or connecting
-  res.status(isHealthy ? 200 : 503).json({
-    status: isHealthy ? "healthy" : "degraded",
-    uptime: process.uptime(),
-    timestamp: new Date().toISOString(),
-    database: dbState === 1 ? "connected" : dbState === 2 ? "connecting" : "disconnected",
+app.get('/live', (_, res) => res.json({ alive: true }));
+app.get(['/health', '/api/health', '/ready'], (_, res) =>
+  res.status(ready() ? 200 : 503).json({ ready: ready() })
+);
+app.use((req, res, next) => {
+  const requestId = randomUUID(),
+    end = duration.startTimer();
+  res.set('X-Request-ID', requestId);
+  res.once('finish', () => {
+    const status = res.statusCode,
+      seconds = end({ status });
+    if (env.NODE_ENV !== 'test')
+      console.log(JSON.stringify({ requestId, status, seconds, method: req.method }));
   });
-};
-
-app.get("/health", healthHandler);
-app.get("/api/health", healthHandler);
-
-// API Routes
-app.use("/api/auth", authRoutes);
-app.use("/api/newsletter", newsletterRoutes);
-app.use("/api/rss", rssRoutes);
-app.use("/api/blogs", blogRoutes);
-
-// Legacy posts endpoint for client compatibility
-app.get("/api/posts", async (_req, res, next) => {
-  try {
-    const posts = await mongoose.connection.collection("posts").find({}).toArray();
-    res.status(200).json(posts);
-  } catch (err) {
-    next(err);
-  }
+  if (
+    (req.headers.origin && req.headers.origin !== env.CLIENT_URL) ||
+    (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) &&
+      req.headers['sec-fetch-site'] === 'cross-site')
+  )
+    return res.status(403).json({ success: false, message: 'Forbidden' });
+  next();
 });
-
-// Root welcome message
-app.get("/", (_req, res) => {
-  res.status(200).json({
-    message: "BlogVerse API is running securely",
-    version: "2.0.0",
-    docs: "/api/health",
+app.use(cors({ origin: env.CLIENT_URL, credentials: true }));
+const limit = (limit) =>
+  rateLimit({
+    windowMs: 900000,
+    limit,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { success: false, message: 'Too many requests' },
   });
-});
-
-// Error Handler Middleware
+app.use('/api', limit(200));
+app.use(express.json({ limit: '50kb' }), cookieParser());
+app.use('/api/auth/login', limit(10));
+app.use('/api/auth/register', limit(8));
+app.use('/api/auth', auth);
+app.use('/api/newsletter/subscribe', limit(5));
+app.use('/api/newsletter', newsletter);
+app.use('/api/rss', limit(30), rss);
+app.use(['/api/blogs', '/api/posts'], blogs);
+app.use((_, res) => res.status(404).json({ success: false, message: 'Not found' }));
 app.use(errorHandler);
-
 export default app;
