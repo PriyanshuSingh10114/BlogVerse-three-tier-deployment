@@ -1,105 +1,117 @@
-name: Production CI/CD Pipeline
-
+name: BlogVerse verification
 on:
-  push:
-    branches: [ "main" ]
   pull_request:
-    branches: [ "main" ]
-
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      deploy:
+        type: boolean
+        default: false
+        description: Promote to protected staging
 permissions:
   contents: read
-
-env:
-  AWS_REGION: ap-south-1
-  ECR_REPOSITORY_CLIENT: public.ecr.aws/r7m1r0t0/blogverse-client-app
-  ECR_REPOSITORY_SERVER: public.ecr.aws/r7m1r0t0/blogverse-server-app
-
+concurrency:
+  group: verify-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  code-quality-and-audit:
-    name: Lint, Test & Security Audit
-    runs-on: ubuntu-latest
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
     steps:
-      - name: Checkout Source Code
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js 20
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          node-version: "20"
-          cache: "npm"
-          cache-dependency-path: |
-            client/package-lock.json
-            server/package-lock.json
-
-      - name: Install Client Dependencies
-        run: npm ci --prefix client
-
-      - name: Install Server Dependencies
-        run: npm ci --prefix server
-
-      - name: Lint Client
-        run: npm run lint --prefix client
-
-      - name: Lint Server
-        run: npm run lint --prefix server
-
-      - name: Build Client (Production Bundle Validation)
-        run: npm run build --prefix client
-
-      - name: Client Dependency Audit (Production)
-        run: npm audit --prefix client --omit=dev --audit-level=critical
-
-      - name: Server Dependency Audit (Production)
-        run: npm audit --prefix server --omit=dev --audit-level=critical
-
-  build-and-push:
-    name: Build & Push Docker Images
-    needs: code-quality-and-audit
-    runs-on: ubuntu-latest
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Validate both dependency trees
+        run: |
+          for app in server client; do
+            (cd "$app" && npm ci && npm run lint && npm audit --audit-level=high && npm audit --omit=dev --audit-level=high)
+          done
+      - run: npm test --prefix server
+      - working-directory: client
+        run: |
+          npm run build
+          npx playwright install --with-deps chromium
+          npm test
+      - name: Static analysis
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -w /src semgrep/semgrep:1.153.0 semgrep scan --error --config p/javascript server/src client/src
+          docker run --rm -v "$PWD:/src:ro" -w /src hadolint/hadolint:v2.14.0 hadolint server/Dockerfile client/Dockerfile
+          docker run --rm -v "$PWD:/src:ro" ghcr.io/yannh/kubeconform:v0.7.0 -strict -summary -kubernetes-version 1.35.0 -skip ClusterConfig,ServiceMonitor /src/k8s-manifestfile
+          docker run --rm -v "$PWD:/src:ro" aquasec/trivy:0.77.0 config --exit-code 1 --severity HIGH,CRITICAL /src/k8s-manifestfile
+      - name: Scan history with redaction
+        run: docker run --rm -v "$PWD:/src:ro" zricethezav/gitleaks:v8.30.0 git --redact=100 --log-opts=--all /src
+      - name: Build and inspect release candidates
+        run: |
+          for app in client server; do
+            image=blogverse-$app:$GITHUB_SHA
+            docker build -t "$image" "$app"
+            docker save -o "$app.tar" "$image"
+            scan() { docker run --rm -v "$PWD:/work:ro" aquasec/trivy:0.77.0 image --input "/work/$app.tar" "$@"; }
+            scan --format cyclonedx > "$app.cdx.json"
+            scan --severity CRITICAL,HIGH --exit-code 1
+          done
+          bash scripts/smoke.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: validated-images
+          path: |
+            *.tar
+            *.cdx.json
+          retention-days: 2
+  staging:
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy && github.ref == 'refs/heads/main'
+    needs: checks
+    environment: staging
+    runs-on: [self-hosted, linux, blogverse-staging]
+    timeout-minutes: 20
     permissions:
       contents: read
       id-token: write
     steps:
-      - name: Checkout Source Code
-        uses: actions/checkout@v4
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Configure AWS Credentials
-        uses: aws-actions/configure-aws-credentials@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ env.AWS_REGION }}
-
-      - name: Login to Amazon ECR Public
-        id: login-ecr-public
-        uses: aws-actions/amazon-ecr-login@v2
+          name: validated-images
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739
         with:
-          registry-type: public
-
-      - name: Build and Push Client Image
-        uses: docker/build-push-action@v5
-        with:
-          context: ./client
-          file: ./client/Dockerfile
-          push: true
-          tags: |
-            ${{ env.ECR_REPOSITORY_CLIENT }}:${{ github.sha }}
-            ${{ env.ECR_REPOSITORY_CLIENT }}:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Build and Push Server Image
-        uses: docker/build-push-action@v5
-        with:
-          context: ./server
-          file: ./server/Dockerfile
-          push: true
-          tags: |
-            ${{ env.ECR_REPOSITORY_SERVER }}:${{ github.sha }}
-            ${{ env.ECR_REPOSITORY_SERVER }}:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          role-to-assume: ${{ vars.STAGING_ROLE }}
+          aws-region: ap-south-1
+      - name: Publish and verify staged rollout
+        env:
+          REGISTRY: ${{ vars.PUBLIC_ECR_ALIAS }}
+          CLUSTER: ${{ vars.STAGING_CLUSTER }}
+          ORIGIN: ${{ vars.STAGING_ORIGIN }}
+        run: |
+          set -euo pipefail
+          export KUBECONFIG="$RUNNER_TEMP/kubeconfig"
+          export DOCKER_CONFIG="$RUNNER_TEMP/docker-auth"
+          aws eks update-kubeconfig --name "$CLUSTER" --region ap-south-1
+          aws ecr-public get-login-password --region us-east-1 | docker login --username AWS --password-stdin public.ecr.aws
+          for app in client server; do
+            target="public.ecr.aws/$REGISTRY/blogverse-$app-app:$GITHUB_SHA"
+            docker load -i "$app.tar"
+            docker tag "blogverse-$app:$GITHUB_SHA" "$target"
+            docker push "$target" | tee "$app.push"
+            digest=$(awk '/digest: sha256:/ { print $3 }' "$app.push")
+            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+            printf '%s@%s' "public.ecr.aws/$REGISTRY/blogverse-$app-app" "$digest" > "$app.digest"
+            kubectl -n three-tier get deployment "$app" -o jsonpath='{.spec.template.spec.containers[0].image}' > "$app.old"
+          done
+          rollback() {
+            for app in server client; do
+              kubectl -n three-tier set image deployment/"$app" "$app=$(cat "$app.old")"
+              kubectl -n three-tier rollout status deployment/"$app" --timeout=180s
+            done
+          }
+          trap rollback ERR
+          for app in server client; do
+            kubectl -n three-tier set image deployment/"$app" "$app=$(cat "$app.digest")"
+            kubectl -n three-tier rollout status deployment/"$app" --timeout=180s
+          done
+          curl --fail --max-time 10 "$ORIGIN/api/health" | grep -q '"ready":true'
+          curl --fail --max-time 10 "$ORIGIN/" | grep -q 'id="root"'
