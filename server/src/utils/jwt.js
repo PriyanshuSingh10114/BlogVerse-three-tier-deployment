@@ -1,24 +1,26 @@
-import jwt from "jsonwebtoken";
-
-const getSecret = (envVar, fallback) => {
-  const secret = process.env[envVar];
-  if (!secret) {
-    if (process.env.NODE_ENV === "production") {
-      throw new Error(`CRITICAL: Environment variable ${envVar} must be defined in production.`);
-    }
-    return fallback;
+import jwt from 'jsonwebtoken';
+import { randomUUID, createHash } from 'node:crypto';
+import { env } from '../config/env.js';
+import { fail } from '../middlewares/error.middleware.js';
+const options = { issuer: 'blogverse', audience: 'blogverse-api' };
+const key = (purpose) => (purpose === 'access' ? env.JWT_SECRET : env.JWT_REFRESH_SECRET);
+export const digest = (s) => createHash('sha256').update(s).digest('hex');
+export function issue(id, session = randomUUID()) {
+  const sign = (purpose, expiresIn) =>
+    jwt.sign({ id, session, purpose }, key(purpose), {
+      ...options,
+      algorithm: 'HS256',
+      expiresIn,
+      jwtid: randomUUID(),
+    });
+  return { session, accessToken: sign('access', '15m'), refreshToken: sign('refresh', '7d') };
+}
+export function verify(token, purpose) {
+  try {
+    const claims = jwt.verify(token, key(purpose), { ...options, algorithms: ['HS256'] });
+    if (claims.purpose === purpose && claims.exp && claims.session && claims.id) return claims;
+  } catch {
+    /* uniform response */
   }
-  return secret;
-};
-
-export const generateAccessToken = (id) => {
-  return jwt.sign({ id }, getSecret("JWT_SECRET", "dev_secret_access_key_12345"), {
-    expiresIn: "15m",
-  });
-};
-
-export const generateRefreshToken = (id) => {
-  return jwt.sign({ id }, getSecret("JWT_REFRESH_SECRET", "dev_secret_refresh_key_12345"), {
-    expiresIn: "7d",
-  });
-};
+  fail(401);
+}
