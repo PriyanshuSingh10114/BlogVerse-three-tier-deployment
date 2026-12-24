@@ -1,17 +1,24 @@
-import logger from "../config/logger.js";
-
-const errorHandler = (err, req, res, _next) => {
-  const statusCode = err.statusCode || (res.statusCode && res.statusCode !== 200 ? res.statusCode : 500);
-
-  logger.error(`${err.message} - ${req.originalUrl} - ${req.method} - ${req.ip}`);
-
-  res.status(statusCode).json({
-    success: false,
-    error: {
-      message: err.message || "Internal Server Error",
-      stack: process.env.NODE_ENV === "production" ? null : err.stack,
-    },
-  });
-};
-
-export default errorHandler;
+import { ZodError } from 'zod';
+export default function errorHandler(err, _req, res, next) {
+  if (res.headersSent) return next(err);
+  const status =
+    err instanceof ZodError || err.name === 'ValidationError'
+      ? 400
+      : err.code === 11000
+        ? 409
+        : err.status;
+  const message = {
+    400: 'Invalid request',
+    401: 'Invalid credentials or session',
+    403: 'Forbidden',
+    404: 'Not found',
+    409: 'Conflict',
+    413: 'Body too large',
+    415: 'Unsupported media type',
+    503: 'Service unavailable',
+  }[status];
+  res.status(message ? status : 500).json({ success: false, message: message || 'Internal error' });
+}
+export function fail(status) {
+  throw Object.assign(Error(), { status });
+}

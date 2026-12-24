@@ -9,31 +9,35 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test": "node --test"
   },
   "dependencies": {
+    "@prometheus-io/client": "^0.16.1",
     "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
     "dotenv": "^17.2.3",
-    "express": "^4.21.2",
-    "express-mongo-sanitize": "^2.2.0",
+    "express": "^5.3.0",
     "express-rate-limit": "^8.5.2",
     "helmet": "^8.2.0",
+    "ipaddr.js": "^2.5.0",
     "jsonwebtoken": "^9.0.3",
-    "mongoose": "^9.0.2",
-    "morgan": "^1.10.1",
-    "nodemailer": "^7.0.12",
+    "mongoose": "^9.13.6",
+    "nodemailer": "^11.1.0",
     "rss-parser": "^3.13.0",
-    "winston": "^3.19.0",
     "zod": "^4.4.3"
   },
   "devDependencies": {
-    "@eslint/js": "^9.20.0",
-    "eslint": "^9.20.0",
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
     "globals": "^15.15.0",
     "husky": "^9.1.7",
     "lint-staged": "^16.4.0",
+    "mongodb-memory-server-core": "^12.1.0",
     "prettier": "^3.8.3"
+  },
+  "engines": {
+    "node": "24.x"
   }
 }

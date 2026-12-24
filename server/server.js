@@ -1,44 +1,23 @@
-import dotenv from "dotenv";
-import app from "./src/app.js";
-import { connectDB } from "./src/config/db.js";
-import logger from "./src/config/logger.js";
-
-dotenv.config();
-
-const PORT = process.env.PORT || 5000;
-
-async function startServer() {
-  try {
-    await connectDB();
-
-    app.listen(PORT, "0.0.0.0", () => {
-      logger.info(`🚀 Server running on port ${PORT}`);
+import { env } from './src/config/env.js';
+import mongoose from 'mongoose';
+import app from './src/app.js';
+try {
+  await mongoose.connect(env.MONGODB_URI, { serverSelectionTimeoutMS: 5000, maxPoolSize: 20 });
+  await Promise.all(Object.values(mongoose.models).map((model) => model.init()));
+  const http = app.listen(env.PORT, () => console.log(JSON.stringify({ event: 'listening' })));
+  http.requestTimeout = 15000;
+  http.headersTimeout = 10000;
+  http.setTimeout(30000);
+  function shutdown() {
+    app.locals.draining = true;
+    setTimeout(() => process.exit(1), 25000).unref();
+    http.close(async () => {
+      await mongoose.disconnect();
+      process.exit(0);
     });
-  } catch (err) {
-    logger.error(`❌ Startup error: ${err.message}`);
-    process.exit(1);
   }
+  for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, shutdown);
+} catch {
+  console.error('Database initialization failed');
+  process.exit(1);
 }
-
-startServer();
-
-/* 🔒 CRITICAL: prevent silent exits */
-process.on("unhandledRejection", (reason) => {
-  logger.error(`Unhandled Rejection: ${reason}`);
-  process.exit(1);
-});
-
-process.on("uncaughtException", (err) => {
-  logger.error(`Uncaught Exception: ${err.message}`);
-  process.exit(1);
-});
-
-process.on("SIGTERM", () => {
-  logger.info("SIGTERM received, shutting down gracefully");
-  process.exit(0);
-});
-
-process.on("SIGINT", () => {
-  logger.info("SIGINT received, shutting down gracefully");
-  process.exit(0);
-});
