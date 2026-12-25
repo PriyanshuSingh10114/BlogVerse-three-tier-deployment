@@ -1,4 +1,3 @@
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -18,6 +17,12 @@
     --muted-foreground: 215.4 16.3% 46.9%;
 
     --border: 214.3 31.8% 91.4%;
+
+    /* BlogVerse design tokens (no render-blocking font @import) */
+    --prim-color: #f4e005;
+    --bricolage-font: "Bricolage Grotesque", system-ui, -apple-system, sans-serif;
+    --Poppins-font: Poppins, system-ui, -apple-system, sans-serif;
+    --transition-regular: 0.3s;
   }
 
   .dark {
@@ -35,12 +40,11 @@
 
     --border: 217.2 32.6% 17.5%;
   }
-}
 
-@layer base {
   * {
     @apply border-border;
   }
+
   body {
     @apply bg-background text-foreground antialiased font-sans;
   }
@@ -49,4 +53,152 @@
 .glass {
   @apply bg-white/10 dark:bg-black/10 backdrop-blur-md border border-white/20 dark:border-white/10;
 }
-.swiper{--swiper-navigation-color:white;--swiper-navigation-size:24px}
+
+/* Swiper baseline (compatible with Swiper 14) */
+.swiper {
+  --swiper-navigation-color: #000000;
+  --swiper-navigation-size: 20px;
+}
+
+.hero-swiper .swiper-slide {
+  height: auto;
+  display: flex;
+}
+
+.hero-card {
+  width: 100%;
+  min-height: 460px;
+  border-radius: 12px;
+  position: relative;
+  overflow: hidden;
+  background-color: #111827;
+}
+
+.hero-overlay {
+  background: linear-gradient(
+    to top,
+    rgba(0, 0, 0, 0.82) 0%,
+    rgba(0, 0, 0, 0.52) 55%,
+    rgba(0, 0, 0, 0.32) 100%
+  );
+}
+
+/* Custom Swiper Navigation Buttons */
+.swiper-button-next::after,
+.swiper-button-prev::after {
+  display: none !important;
+  content: none !important;
+}
+
+.swiper-btn {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 46px;
+  height: 46px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #000000;
+  border: 1px solid rgba(131, 131, 131, 0.45);
+  background-color: #ffffff;
+  border-radius: 10px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+  transition: background-color var(--transition-regular) ease,
+    color var(--transition-regular) ease,
+    transform var(--transition-regular) ease;
+  cursor: pointer;
+}
+
+.swiper-btn-prev {
+  left: -20px;
+}
+
+.swiper-btn-next {
+  right: -20px;
+}
+
+.swiper-btn:hover {
+  background-color: #000000;
+  color: var(--prim-color);
+  transform: translateY(-50%) scale(1.05);
+}
+
+.swiper-btn:focus-visible {
+  outline: 2px solid var(--prim-color);
+  outline-offset: 2px;
+}
+
+/* Swiper Pagination */
+.hero-swiper .swiper-pagination {
+  bottom: 16px;
+}
+
+.hero-swiper .swiper-pagination-bullet {
+  background: rgba(255, 255, 255, 0.72);
+  opacity: 1;
+  width: 10px;
+  height: 10px;
+  transition: all 0.25s ease;
+}
+
+.hero-swiper .swiper-pagination-bullet-active {
+  background: var(--prim-color);
+  width: 26px;
+  border-radius: 9999px;
+}
+
+/* Sidebar Mini Featured Card */
+.mini-slide {
+  position: relative;
+  min-height: 170px;
+  border-radius: 10px;
+  overflow: hidden;
+  background-color: #111827;
+}
+
+/* Explore Topics */
+.topic-box img {
+  filter: grayscale(100%);
+  transition: filter var(--transition-regular) ease;
+}
+
+.topic-box:hover img {
+  filter: grayscale(0);
+}
+
+@media (max-width: 991px) {
+  .swiper-btn {
+    width: 40px;
+    height: 40px;
+  }
+  .swiper-btn-prev {
+    left: -12px;
+  }
+  .swiper-btn-next {
+    right: -12px;
+  }
+}
+
+@media (max-width: 640px) {
+  .hero-card {
+    min-height: 360px;
+  }
+  .swiper-btn {
+    width: 36px;
+    height: 36px;
+    top: auto;
+    bottom: 12px;
+    transform: none;
+  }
+  .swiper-btn-prev {
+    left: 10px;
+  }
+  .swiper-btn-next {
+    right: 10px;
+  }
+  .swiper-btn:hover {
+    transform: scale(1.05);
+  }
+}

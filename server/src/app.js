@@ -7,6 +7,8 @@ import cookieParser from 'cookie-parser';
 import mongoose from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import { Registry, collectDefaultMetrics, Histogram, Gauge } from '@prometheus-io/client';
+import Blog from './models/Blog.js';
+import { visible } from './repositories/blog.repository.js';
 import blogs from './routes/blog.routes.js';
 import auth from './routes/auth.routes.js';
 import newsletter from './utils/newsletter.js';
@@ -74,6 +76,44 @@ app.use('/api/auth', auth);
 app.use('/api/newsletter/subscribe', limit(5));
 app.use('/api/newsletter', newsletter);
 app.use('/api/rss', limit(30), rss);
+app.get('/api/categories', async (_, res) => {
+  const data = await Blog.aggregate([
+    { $match: visible },
+    { $group: { _id: { $ifNull: ['$category', 'General'] }, count: { $sum: 1 } } },
+    { $sort: { count: -1, _id: 1 } },
+    { $limit: 100 },
+  ]).option({ maxTimeMS: 2500 });
+  res.json({ success: true, data: data.map((c) => ({ name: c._id, count: c.count })) });
+});
+app.get('/api/sitemap.xml', async (_, res) => {
+  const baseUrl = String(env.CLIENT_URL || 'http://localhost:5173').replace(/\/+$/, '');
+  const escapeXml = (str) =>
+    String(str).replace(
+      /[<>&'"]/g,
+      (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' })[ch]
+    );
+  const rows = await Blog.find(visible)
+    .select('slug updatedContentAt updatedAt publishedAt')
+    .sort({ publishedAt: -1 })
+    .limit(500)
+    .lean()
+    .maxTimeMS(2500);
+  const staticPaths = ['/', '/categories', '/latest', '/tags', '/bookmarks'];
+  const urls = [
+    ...staticPaths.map((p) => `  <url><loc>${escapeXml(baseUrl + p)}</loc></url>`),
+    ...rows.map((b) => {
+      const lastmod = new Date(b.updatedContentAt || b.updatedAt || b.publishedAt || Date.now())
+        .toISOString()
+        .slice(0, 10);
+      return `  <url><loc>${escapeXml(`${baseUrl}/blog/${encodeURIComponent(b.slug)}`)}</loc><lastmod>${lastmod}</lastmod></url>`;
+    }),
+  ];
+  res
+    .type('application/xml')
+    .send(
+      `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`
+    );
+});
 app.use(['/api/blogs', '/api/posts'], blogs);
 app.use((_, res) => res.status(404).json({ success: false, message: 'Not found' }));
 app.use(errorHandler);

@@ -6,7 +6,9 @@ import { fail } from '../middlewares/error.middleware.js';
 import { read, visible } from '../repositories/blog.repository.js';
 const text = (n) => z.string().trim().min(1).max(n);
 const image = text(2048).refine(
-  (v) => /^\/Images\/blog-\d+\.webp$/.test(v) || z.url({ protocol: /^https$/ }).safeParse(v).success
+  (v) =>
+    /^\/Images\/[a-z0-9-]+\.(webp|jpg|png)$/.test(v) ||
+    z.url({ protocol: /^https$/ }).safeParse(v).success
 );
 export const article = z.strictObject({
   title: text(160),
@@ -15,11 +17,17 @@ export const article = z.strictObject({
   image,
   tags: z.array(text(40)).max(10),
   status: z.enum(['draft', 'published']).optional(),
+  category: text(60).optional(),
+  imageAlt: z.string().trim().max(240).optional(),
+  readingTime: z.number().int().min(1).max(60).optional(),
+  seoTitle: z.string().trim().max(160).optional(),
+  metaDescription: z.string().trim().max(240).optional(),
 });
 export const pagination = z.strictObject({
   page: z.coerce.number().int().min(1).max(500).default(1),
   limit: z.coerce.number().int().min(1).max(25).default(12),
   tag: text(40).optional(),
+  category: text(60).optional(),
   search: text(100).optional(),
 });
 export const id = z.string().regex(/^[a-f\d]{24}$/i);
