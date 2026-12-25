@@ -6,11 +6,13 @@ function Footer() {
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
+  const [isError, setIsError] = useState(false);
 
   const handleSubscribe = async (e) => {
     e.preventDefault();
     setLoading(true);
     setMessage('');
+    setIsError(false);
 
     try {
       await request('newsletter/subscribe', { email });
@@ -18,24 +20,30 @@ function Footer() {
       setEmail('');
     } catch (err) {
       setMessage(err.message);
+      setIsError(true);
     } finally {
       setLoading(false);
     }
   };
+
   return (
     <>
       <div>
-        <div id="newsletter" className="newsletter py-20 flex items-center justify-center flex-col">
-          <h2 className="text-3xl sm:text-5xl text-center mb-3 font-bricolage">Subscribe to our Newsletter</h2>
+        <div
+          id="newsletter"
+          className="newsletter py-16 sm:py-20 px-4 flex items-center justify-center flex-col"
+        >
+          <h2 className="text-3xl sm:text-5xl text-center mb-3 font-bricolage">
+            Subscribe to our Newsletter
+          </h2>
 
-          <p className="text-center mb-6">
-            Subscribe to our email newsletter to get the latest posts delivered
-            <br /> right to your email.
+          <p className="text-center mb-6 text-gray-700 dark:text-gray-300 max-w-xl">
+            Subscribe to our email newsletter to get the latest posts delivered right to your email.
           </p>
 
           <form
             onSubmit={handleSubscribe}
-            className="w-[80%] md:w-[45%] flex items-center bg-[#1e1e1e] rounded-xl p-2 shadow-inner"
+            className="w-full max-w-xl flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-0 bg-[#1e1e1e] rounded-xl p-2 shadow-inner"
           >
             <input
               aria-label="Newsletter email"
@@ -51,22 +59,29 @@ function Footer() {
             <button
               type="submit"
               disabled={loading}
-              className="font-semibold text-white bg-gray-50/10 hover:bg-gray-50/20 transition rounded py-3 px-4 disabled:opacity-50"
+              className="font-semibold text-white bg-white/15 hover:bg-white/25 transition rounded py-3 px-5 disabled:opacity-50"
             >
               {loading ? 'Subscribing...' : 'Subscribe'}
             </button>
           </form>
 
           {message && (
-            <p role="status" className="mt-4 text-sm">
+            <p
+              role="status"
+              className={`mt-4 text-sm font-medium ${
+                isError
+                  ? 'text-red-700 dark:text-red-400'
+                  : 'text-emerald-800 dark:text-emerald-400'
+              }`}
+            >
               {message}
             </p>
           )}
         </div>
 
         <div className="footer pt-[50px] border-t border-[#83838380]">
-          <div className="px-[8%] lg:px-[12%] py-10">
-            <div className="flex flex-wrap pb-7">
+          <div className="px-4 sm:px-[8%] lg:px-[12%] py-10">
+            <div className="flex flex-wrap pb-7 gap-y-8 justify-between">
               <div className="w-full lg:w-2/3">
                 <div className="flex items-center space-x-2">
                   <div className="bg-gray-800 p-2 px-3 rounded-lg">
@@ -78,22 +93,31 @@ function Footer() {
                     </h1>
                   </Link>
                 </div>
-                <p className="mt-4 mb-5">
-                  Welcome to ultimate source for fresh perspectives! Explore <br /> curated content
-                  to enlighten, entertain and engage global <br /> readers.
+                <p className="mt-4 mb-5 text-gray-700 dark:text-gray-300 max-w-md">
+                  Welcome to the ultimate source for fresh perspectives! Explore curated content to
+                  enlighten, entertain and engage global readers.
                 </p>
               </div>
-              <nav aria-label="Footer" className="flex flex-col gap-4">
-                <Link to="/latest">Latest Posts</Link>
-                <Link to="/categories">Categories</Link>
-                <Link to="/tags">Tags</Link>
+              <nav aria-label="Footer" className="flex flex-col gap-3 text-gray-700 dark:text-gray-300">
+                <Link to="/latest" className="hover:text-yellow-700 dark:hover:text-yellow-400">
+                  Latest Posts
+                </Link>
+                <Link to="/categories" className="hover:text-yellow-700 dark:hover:text-yellow-400">
+                  Categories
+                </Link>
+                <Link to="/tags" className="hover:text-yellow-700 dark:hover:text-yellow-400">
+                  Tags
+                </Link>
+                <Link to="/bookmarks" className="hover:text-yellow-700 dark:hover:text-yellow-400">
+                  Bookmarks
+                </Link>
               </nav>
-            </div>{' '}
-            <p className="text-center border-t border-[#83838380] p-5">
+            </div>
+            <p className="text-center border-t border-[#83838380] p-5 text-gray-700 dark:text-gray-300">
               © Copyright 2025. All Rights Reserved by{' '}
-              <a href="/" className="text-yellow-800 dark:text-yellow-400 font-bold">
+              <Link to="/" className="text-yellow-800 dark:text-yellow-400 font-bold">
                 Priyanshu Singh
-              </a>
+              </Link>
             </p>
           </div>
         </div>

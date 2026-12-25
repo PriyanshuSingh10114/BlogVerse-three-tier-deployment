@@ -43,7 +43,40 @@ const blogSchema = new mongoose.Schema(
       index: true
     },
     byline: String,
+    category: {
+      type: String,
+      trim: true,
+      index: true,
+    },
+    imageAlt: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    readingTime: {
+      type: Number,
+      min: 1,
+    },
+    seoTitle: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    metaDescription: {
+      type: String,
+      trim: true,
+      default: "",
+    },
     publishedAt: Date,
+    updatedContentAt: {
+      type: Date,
+      default: null,
+    },
+    isDemo: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
     viewsCount: {
       type: Number,
       default: 0
@@ -70,6 +103,7 @@ const blogSchema = new mongoose.Schema(
 );
 
 blogSchema.index({ status: 1, isDeleted: 1, publishedAt: -1, _id: -1 });
+blogSchema.index({ category: 1, status: 1, isDeleted: 1, publishedAt: -1 });
 
 // Compound index for querying published blogs by author efficiently
 blogSchema.index({ author: 1, status: 1, createdAt: -1 });

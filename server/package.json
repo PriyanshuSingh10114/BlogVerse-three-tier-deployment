@@ -10,7 +10,9 @@
     "start": "node server.js",
     "dev": "node server.js",
     "lint": "eslint .",
-    "test": "node --test"
+    "test": "node --test",
+    "seed:2027": "node seed.js --2027",
+    "seed:2027:dry-run": "node seed.js --2027 --dry-run"
   },
   "dependencies": {
     "@prometheus-io/client": "^0.16.1",

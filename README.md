@@ -39,3 +39,11 @@ The deployment design combines multi-AZ private nodes, public ECR images, ACM an
 Use Node 24 and a disposable MongoDB instance. Run npm ci in both projects. From server run node seed.js then npm start. From client run npm run dev and open http://localhost:5173. For loopback IP access instead, set CLIENT_URL to the matching origin.
 
 See the [deployment runbook](docs/DEPLOYMENT_RUNBOOK.md), [security findings](docs/SECURITY_AUDIT.md), [test evidence](docs/TEST_REPORT.md) and [cloud review](docs/AWS_INFRASTRUCTURE_AUDIT.md) before using any manifest. Both deployment images, the origin, host and ACM ARN require rendering. Never apply the entire manifest directory recursively.
+
+
+## 2027 Content Library & Reading UX
+
+- **50 curated articles:** 12 refreshed originals + 38 new distinct articles across 8 categories in `server/src/data/2027/` and `server/src/data/articles2027.js`, paired with 8 original 16:9 3D editorial cover images under `client/public/Images/*.jpg`.
+- **Safe idempotent seeding:** `npm run seed:2027:dry-run --prefix server` validates all 50 articles against the strict Zod schema with zero DB writes; `npm run seed:2027 --prefix server` upserts locally using `$setOnInsert` (local DB only, never overwrites existing user articles).
+- **Discovery, reading UX & SEO:** Styled Swiper 14 hero carousel, `.mini-slide` featured cards, reading progress bar, clickable Table of Contents, pure-JSX Markdown rendering with copyable code blocks, local bookmarks (`/bookmarks`), `SmartImage` fallback, dynamic meta/Open Graph/`BlogPosting` & `BreadcrumbList` JSON-LD (`Seo.jsx`), `robots.txt`, static `sitemap.xml`, `GET /api/sitemap.xml`, and `GET /api/categories`.
+- **Verification:** `node --test --test-concurrency=1` in `server/` includes `test/content2027.test.js` alongside the existing security, auth, BOLA, RSS, and newsletter tests.

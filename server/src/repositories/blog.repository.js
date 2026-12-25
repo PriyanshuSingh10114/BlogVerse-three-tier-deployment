@@ -2,7 +2,7 @@ import Blog from '../models/Blog.js';
 import Interaction from '../models/Interaction.js';
 export const visible = { status: 'published', isDeleted: false };
 export const fields =
-  'title excerpt image tags slug author byline publishedAt createdAt viewsCount status';
+  'title excerpt image imageAlt tags category slug author byline publishedAt updatedContentAt readingTime seoTitle metaDescription createdAt viewsCount status';
 export async function present(row) {
   return (await summarize([row]))[0];
 }
@@ -26,10 +26,11 @@ export const read = (query) =>
     .populate('author', 'name')
     .lean()
     .maxTimeMS(2000);
-export async function list({ tag, search, page, limit }) {
+export async function list({ tag, category, search, page, limit }) {
   const query = {
     ...visible,
     ...(tag && { tags: tag }),
+    ...(category && { category }),
     ...(search && { $text: { $search: search } }),
   };
   const rows = await Blog.find(query)
