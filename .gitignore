@@ -1,21 +1,54 @@
 # Dependencies
 node_modules/
 */node_modules/
+.npm/
+.pnpm-store/
 
-# Environment files
+# Environment files & local credentials
 .env
 .env.*
 !.env.example
 client/.env
 server/.env
+.envrc
+.npmrc
+.aws/
+.kube/
+.ssh/
+.docker/config.json
+*.pem
+*.key
+*.p12
+*.pfx
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
 
-# Build outputs
+# Build outputs & generated verification artifacts
 dist/
+dist-ssr/
 build/
 coverage/
+.nyc_output/
+.vite/
+.cache/
+*.tsbuildinfo
+test-results/
+playwright-report/
+/docs/evidence/home-*.png
+/docs/evidence/lighthouse.json
+/docs/*.cdx.json
 
-# Logs
+# Logs & temp files
 *.log
+logs/
+*.log.*
+*.pid
+*.tmp
+*.temp
+*.orig
+*.rej
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
@@ -28,8 +61,7 @@ Thumbs.db
 *~
 .idea/
 .vscode/
-
-*.pem
-*.key
-test-results/
-playwright-report/
+*.suo
+*.user
+*.iml
+.history/
